@@ -1,0 +1,873 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>사진 셀렉</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect x='4' y='14' width='56' height='40' rx='8' fill='%232d8cff'/%3E%3Crect x='22' y='8' width='20' height='10' rx='3' fill='%232d8cff'/%3E%3Ccircle cx='32' cy='34' r='12' fill='%23fff'/%3E%3Ccircle cx='32' cy='34' r='7' fill='%232d8cff'/%3E%3C/svg%3E">
+<style>
+  :root {
+    --bg: #1e1e1e; --panel: #252526; --bar: #2d2d30; --slot: #34343a;
+    --text: #ececec; --sub: #9a9aa0; --blue: #2d8cff; --blue-h: #55a3ff;
+    --btn: #3c3f45; --btn-h: #4c5058; --list-bg: #1b1b1d;
+    --tw: 150px; --th: 100px; --gap: 12px; --right: 300px;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; height: 100%; overflow: hidden; background: var(--bg); color: var(--text);
+    font-family: "Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans KR", system-ui, sans-serif;
+    user-select: none; -webkit-user-select: none;
+  }
+  [hidden] { display: none !important; }
+  .screen { position: fixed; inset: 0; display: flex; flex-direction: column; }
+
+  /* 버튼 */
+  .btn {
+    border: 0; border-radius: 6px; background: var(--btn); color: var(--text);
+    font: inherit; font-weight: 700; font-size: 14px; padding: 10px 14px; cursor: pointer;
+  }
+  .btn:hover { background: var(--btn-h); }
+  .btn.primary { background: var(--blue); color: #fff; }
+  .btn.primary:hover { background: var(--blue-h); }
+  .btn:disabled, .btn:disabled:hover { background: #2f3136; color: #6a6a70; cursor: default; }
+
+  /* 시작 화면 */
+  #welcome { align-items: center; justify-content: center; }
+  .welcome-box { text-align: center; padding: 20px; }
+  .welcome-box h1 { font-size: 34px; margin: 0 0 30px; }
+  .welcome-text { font-size: 18px; line-height: 1.8; margin: 0; }
+  #pickBtn { font-size: 18px; padding: 14px 52px; margin-top: 40px; }
+  .notice { margin-top: 22px; font-size: 15px; color: var(--sub); line-height: 1.7; }
+  .notice.warn { color: #ff8a80; }
+
+  /* 맨 위 단축키 바 */
+  .topbar {
+    height: 48px; flex: none; background: var(--bar); position: relative;
+    display: flex; align-items: center; justify-content: space-between; padding: 0 18px;
+  }
+  #roundLabel { color: var(--blue); font-weight: 700; font-size: 19px; }
+  .shortcut {
+    position: absolute; left: 50%; transform: translateX(-50%);
+    font-weight: 700; font-size: 15px; white-space: pre; pointer-events: none;
+  }
+  #folderLabel {
+    color: var(--sub); font-size: 13px; max-width: 24%;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+
+  .main { flex: 1; display: flex; min-height: 0; }
+  .left { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+
+  /* 큰 사진 */
+  #viewer {
+    flex: 1; min-height: 0; position: relative; overflow: hidden;
+    display: flex; align-items: center; justify-content: center; padding: 48px 28px 20px;
+  }
+  #frame { position: relative; flex: none; }
+  #frame.selected { outline: 5px solid var(--blue); }
+  #frame img {
+    position: absolute; inset: 0; width: 100%; height: 100%;
+    object-fit: contain; display: block; -webkit-user-drag: none;
+  }
+  #frame img.gone { visibility: hidden; }
+  #info {
+    position: absolute; top: 12px; left: 18px; z-index: 2; background: #000;
+    padding: 5px 10px; border-radius: 3px; font-weight: 700; font-size: 14px; white-space: pre;
+    max-width: 70%; overflow: hidden; text-overflow: ellipsis;
+  }
+  #badge {
+    position: absolute; top: 10px; right: 18px; z-index: 2; background: var(--blue); color: #fff;
+    padding: 6px 14px; border-radius: 3px; font-weight: 700; font-size: 14px;
+  }
+  #viewerMsg { position: absolute; color: var(--sub); font-size: 15px; }
+
+  /* 아래 썸네일 줄 */
+  #strip {
+    flex: none; position: relative; background: var(--panel);
+    display: flex; gap: var(--gap); padding: 12px var(--gap) 6px;
+    overflow-x: auto; overflow-y: hidden;
+  }
+  #strip::after { content: ""; flex: none; width: 1px; }
+  #strip::-webkit-scrollbar { height: 12px; }
+  #strip::-webkit-scrollbar-track { background: var(--panel); }
+  #strip::-webkit-scrollbar-thumb { background: #55585e; border-radius: 6px; border: 3px solid var(--panel); }
+  .slot { flex: none; width: var(--tw); cursor: pointer; }
+  .slot .box { position: relative; width: var(--tw); height: var(--th); background: var(--slot); }
+  .slot img { width: 100%; height: 100%; object-fit: contain; display: block; -webkit-user-drag: none; }
+  .slot img:not([src]) { visibility: hidden; }
+  .slot.sel .box::after { content: ""; position: absolute; inset: 0; border: 4px solid var(--blue); }
+  .slot.current .box { outline: 2px solid #fff; outline-offset: 4px; }
+  .slot.failed .box::before {
+    content: "열 수 없음"; position: absolute; inset: 0; display: flex;
+    align-items: center; justify-content: center; color: var(--sub); font-size: 12px;
+  }
+  .slot .name {
+    margin-top: 5px; font-size: 11px; color: var(--sub); text-align: center;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .slot.current .name { color: var(--text); }
+
+  /* 오른쪽 패널 */
+  .right {
+    width: var(--right); flex: none; background: var(--panel);
+    display: flex; flex-direction: column; padding: 14px; min-height: 0;
+  }
+  .btn-row { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .btn-row.single { grid-template-columns: 1fr; }
+  #doneBtn { margin-top: 8px; font-size: 15px; padding: 11px; }
+  .sep { height: 1px; background: var(--btn); margin: 16px 0 12px; flex: none; }
+  .counts { display: grid; grid-template-columns: 1fr 1fr; text-align: center; }
+  .counts .label { color: var(--sub); font-size: 13px; }
+  .counts .num { font-size: 26px; font-weight: 700; margin-top: 2px; }
+  #selCount { color: var(--blue); }
+  #originLabel { text-align: center; color: var(--sub); font-size: 12px; margin-top: 4px; }
+  .list-title { font-weight: 700; font-size: 14px; margin: 16px 0 6px; }
+  #selList {
+    flex: 1; min-height: 0; overflow-y: auto; margin: 0; padding: 4px 0;
+    list-style: none; background: var(--list-bg);
+  }
+  #selList li {
+    padding: 5px 10px; font-size: 13px; cursor: pointer; white-space: pre;
+    overflow: hidden; text-overflow: ellipsis;
+  }
+  #selList li:hover { background: #2a2a2e; }
+  #selList li.active { background: var(--blue); color: #fff; }
+  #selList::-webkit-scrollbar { width: 10px; }
+  #selList::-webkit-scrollbar-thumb { background: #55585e; border-radius: 5px; border: 2px solid var(--list-bg); }
+  .hint { color: var(--sub); font-size: 12px; text-align: center; margin-top: 10px; }
+
+  /* 확인 창 */
+  #modal {
+    position: fixed; inset: 0; z-index: 10; background: rgba(0, 0, 0, .55);
+    display: flex; align-items: center; justify-content: center;
+  }
+  .modal-box {
+    background: var(--panel); border-radius: 10px; padding: 30px 38px; text-align: center;
+    min-width: 400px; max-width: 580px; box-shadow: 0 12px 40px rgba(0, 0, 0, .5);
+  }
+  #modalMsg { font-size: 18px; font-weight: 700; line-height: 1.6; white-space: pre-line; }
+  #modalSub { margin-top: 10px; color: var(--sub); font-size: 13px; line-height: 1.6; white-space: pre-line; word-break: keep-all; }
+  .bar { width: 360px; height: 8px; margin: 18px auto 0; background: var(--list-bg); border-radius: 4px; overflow: hidden; }
+  #barFill { height: 100%; width: 0; background: var(--blue); transition: width .1s; }
+  #modalBtns { margin-top: 24px; display: flex; justify-content: center; gap: 10px; }
+  #modalBtns .btn { min-width: 110px; font-size: 15px; }
+</style>
+</head>
+<body>
+
+<!-- 시작 화면 -->
+<div id="welcome" class="screen">
+  <div class="welcome-box">
+    <h1>사진 셀렉</h1>
+    <p class="welcome-text">
+      안녕하세요 반갑습니다.<br>
+      해당 프로그램은 사진 셀렉 프로그램입니다.<br><br>
+      먼저 사진들이 있는 폴더를 지정하고 사진들을 셀렉해주시면<br>
+      제가 해당 사진들을 셀렉 완료 폴더에 복사해드리도록 하겠습니다.
+    </p>
+    <button id="pickBtn" class="btn primary">폴더 지정</button>
+    <p id="loadingMsg" class="notice" hidden></p>
+    <p id="unsupported" class="notice warn" hidden>
+      이 브라우저에서는 사용할 수 없습니다.<br>
+      크롬(Chrome) 또는 엣지(Edge)로 이 페이지를 열어주세요.
+    </p>
+  </div>
+</div>
+
+<!-- 셀렉 화면 -->
+<div id="selectScreen" class="screen" hidden>
+  <header class="topbar">
+    <span id="roundLabel">1차 셀렉</span>
+    <span class="shortcut">화살표 좌우 : 사진 선택,      스페이스바 : 사진 선택/취소</span>
+    <span id="folderLabel"></span>
+  </header>
+  <div class="main">
+    <div class="left">
+      <div id="viewer">
+        <div id="info"></div>
+        <div id="badge" hidden>✔ 셀렉됨</div>
+        <div id="frame" hidden>
+          <img id="ph" alt="" draggable="false">
+          <img id="full" class="gone" alt="" draggable="false">
+        </div>
+        <div id="viewerMsg"></div>
+      </div>
+      <div id="strip"></div>
+    </div>
+    <aside class="right">
+      <div id="btnRow" class="btn-row">
+        <button id="prevBtn" class="btn">◀ 이전 차수</button>
+        <button id="nextBtn" class="btn">2차 셀렉 ▶</button>
+      </div>
+      <button id="doneBtn" class="btn primary">셀렉 완료</button>
+      <div class="sep"></div>
+      <div class="counts">
+        <div><div class="label">총 사진</div><div id="totalCount" class="num">0장</div></div>
+        <div><div class="label">셀렉</div><div id="selCount" class="num">0장</div></div>
+      </div>
+      <div id="originLabel"></div>
+      <div class="list-title">셀렉된 사진</div>
+      <ol id="selList"></ol>
+      <div class="hint">목록을 클릭하면 해당 사진으로 이동합니다</div>
+    </aside>
+  </div>
+</div>
+
+<!-- 확인 창 -->
+<div id="modal" hidden>
+  <div class="modal-box">
+    <div id="modalMsg"></div>
+    <div id="modalSub"></div>
+    <div id="modalProgress" hidden><div class="bar"><div id="barFill"></div></div></div>
+    <div id="modalBtns"></div>
+  </div>
+</div>
+
+<script>
+(() => {
+  'use strict';
+
+  const MAX_ROUND = 5;              // 최대 셀렉 차수
+  const OUT_DIR = '셀렉 완료';       // 원본 폴더 안에 만들 폴더 이름
+  const JPG_RE = /\.jpe?g$/i;
+  const THUMB_WORKERS = 3;          // 동시에 만드는 썸네일 수
+  const FULL_CACHE = 5;             // 메모리에 들고 있을 큰 사진 수
+
+  const $ = (id) => document.getElementById(id);
+  const collator = new Intl.Collator('ko', { numeric: true, sensitivity: 'base' });
+  const css = getComputedStyle(document.documentElement);
+  const TH = parseFloat(css.getPropertyValue('--th')) || 100;
+  const DPR = Math.min(2, window.devicePixelRatio || 1);
+
+  const strip = $('strip'), viewer = $('viewer'), frame = $('frame'), ph = $('ph');
+  let fullEl = $('full');
+
+  // ------------------------------------------------------------------
+  // 셀렉 상태
+  // ------------------------------------------------------------------
+  const S = {
+    dir: null, all: [], round: 1,
+    cand: {},      // 차수별 보여줄 사진
+    sel: {},       // 차수별 셀렉된 사진 (Set)
+    cur: {},       // 차수별 보고 있던 사진
+    index: new Map(),
+    completed: false,
+  };
+  let modalOpen = false;
+  let listItems = [];
+  let slotW = 162;
+
+  const files = () => S.cand[S.round];
+  const selSet = () => S.sel[S.round];
+  const curItem = () => S.cur[S.round];
+  const curIndex = () => S.index.get(curItem()) ?? 0;
+  const selectedInOrder = () => { const s = selSet(); return files().filter((it) => s.has(it)); };
+  const anySelection = () => Object.values(S.sel).some((s) => s.size > 0);
+
+  function getFile(it) {
+    if (!it.file) it.file = it.handle.getFile();
+    return it.file;
+  }
+
+  // ------------------------------------------------------------------
+  // 시작 화면
+  // ------------------------------------------------------------------
+  if (!('showDirectoryPicker' in window)) {
+    $('pickBtn').disabled = true;
+    $('unsupported').hidden = false;
+  }
+  $('pickBtn').addEventListener('click', pickFolder);
+
+  async function pickFolder() {
+    let dir;
+    try {
+      dir = await window.showDirectoryPicker({ id: 'photo-select', mode: 'readwrite' });
+    } catch (e) {
+      if (e && e.name === 'AbortError') return;   // 사용자가 취소
+      await alertBox('폴더를 열 수 없습니다', (e && e.message) || String(e));
+      return;
+    }
+    const msg = $('loadingMsg');
+    $('pickBtn').disabled = true;
+    msg.hidden = false;
+    msg.textContent = '사진 목록을 불러오는 중…';
+    const items = [];
+    try {
+      for await (const h of dir.values()) {
+        if (h.kind === 'file' && JPG_RE.test(h.name) && !h.name.startsWith('.')) {
+          items.push({ name: h.name, handle: h, file: null, thumb: null, aspect: null,
+                       failed: false, loading: false, slot: null, slotImg: null, li: null });
+          if (items.length % 100 === 0) msg.textContent = `사진 목록을 불러오는 중… ${items.length}장`;
+        }
+      }
+    } catch (e) {
+      await alertBox('폴더를 읽을 수 없습니다', (e && e.message) || String(e));
+      return;
+    } finally {
+      $('pickBtn').disabled = false;
+      msg.hidden = true;
+    }
+    if (!items.length) {
+      await alertBox('선택한 폴더에 JPG 사진이 없습니다', '다른 폴더를 지정해주세요.');
+      return;
+    }
+    items.sort((a, b) => collator.compare(a.name, b.name));
+    startSession(dir, items);
+  }
+
+  function startSession(dir, items) {
+    S.dir = dir; S.all = items; S.round = 1;
+    S.cand = { 1: items }; S.sel = { 1: new Set() }; S.cur = { 1: items[0] };
+    S.completed = false;
+    $('welcome').hidden = true;
+    $('selectScreen').hidden = false;
+    $('folderLabel').textContent = dir.name;
+    $('folderLabel').title = dir.name;
+    document.title = `사진 셀렉 - ${dir.name}`;
+    loadRound();
+  }
+
+  // ------------------------------------------------------------------
+  // 차수 화면 그리기
+  // ------------------------------------------------------------------
+  function loadRound() {
+    const r = S.round;
+    $('roundLabel').textContent = `${r}차 셀렉`;
+    $('prevBtn').disabled = r <= 1;
+    if (r < MAX_ROUND) {
+      $('nextBtn').hidden = false;
+      $('nextBtn').textContent = `${r + 1}차 셀렉 ▶`;
+      $('btnRow').classList.remove('single');
+    } else {
+      $('nextBtn').hidden = true;                 // 5차: 다음 차수 버튼 없음
+      $('btnRow').classList.add('single');
+    }
+    $('originLabel').textContent = r > 1
+      ? `원본 폴더 전체 ${S.all.length}장 중 ${r - 1}차 셀렉 통과분`
+      : `원본 폴더 전체 ${S.all.length}장`;
+    S.index = new Map(files().map((it, i) => [it, i]));
+    buildStrip();
+    refreshCounts();
+    show(curIndex(), true);
+  }
+
+  function buildStrip() {
+    const frag = document.createDocumentFragment();
+    const sel = selSet();
+    files().forEach((it, i) => {
+      const slot = document.createElement('div');
+      slot.className = 'slot';
+      slot.dataset.i = i;
+      if (sel.has(it)) slot.classList.add('sel');
+      if (it.failed) slot.classList.add('failed');
+      const box = document.createElement('div');
+      box.className = 'box';
+      const img = document.createElement('img');
+      img.alt = '';
+      img.draggable = false;
+      if (it.thumb) img.src = it.thumb;
+      box.appendChild(img);
+      const name = document.createElement('div');
+      name.className = 'name';
+      name.textContent = it.name;
+      name.title = it.name;
+      slot.append(box, name);
+      frag.appendChild(slot);
+      it.slot = slot;
+      it.slotImg = img;
+    });
+    strip.replaceChildren(frag);
+    strip.scrollLeft = 0;
+    const first = strip.firstElementChild;
+    const gap = parseFloat(getComputedStyle(strip).columnGap) || 12;
+    if (first) slotW = first.getBoundingClientRect().width + gap;
+  }
+
+  function refreshCounts() {
+    $('totalCount').textContent = `${files().length}장`;
+    $('selCount').textContent = `${selSet().size}장`;
+    listItems = selectedInOrder();
+    const frag = document.createDocumentFragment();
+    listItems.forEach((it, k) => {
+      const li = document.createElement('li');
+      li.textContent = `${String(k + 1).padStart(3, ' ')}.  ${it.name}`;
+      li.dataset.k = k;
+      it.li = li;
+      frag.appendChild(li);
+    });
+    $('selList').replaceChildren(frag);
+    syncListHighlight();
+  }
+
+  let activeLi = null;
+  function syncListHighlight() {
+    if (activeLi) activeLi.classList.remove('active');
+    activeLi = null;
+    const it = curItem();
+    if (it && selSet().has(it) && it.li) {
+      activeLi = it.li;
+      activeLi.classList.add('active');
+      activeLi.scrollIntoView({ block: 'nearest' });
+    }
+  }
+
+  // ------------------------------------------------------------------
+  // 사진 이동 / 셀렉
+  // ------------------------------------------------------------------
+  let curSlot = null;
+  function show(i, center = false) {
+    const list = files();
+    if (!list || !list.length) return;
+    i = Math.max(0, Math.min(i, list.length - 1));
+    const it = list[i];
+    S.cur[S.round] = it;
+    if (curSlot) curSlot.classList.remove('current');
+    curSlot = it.slot;
+    curSlot.classList.add('current');
+    ensureVisible(it, center);
+    renderViewer();
+    syncListHighlight();
+    scheduleThumbs();
+  }
+
+  function ensureVisible(it, center) {
+    const w = strip.clientWidth;
+    const x0 = it.slot.offsetLeft;
+    const x1 = x0 + it.slot.offsetWidth;
+    const left = strip.scrollLeft;
+    if (center || x0 < left + 12 || x1 > left + w - 12) {
+      strip.scrollLeft = x0 + it.slot.offsetWidth / 2 - w / 2;
+    }
+  }
+
+  function toggle() {
+    const it = curItem();
+    const s = selSet();
+    if (s.has(it)) s.delete(it); else s.add(it);
+    it.slot.classList.toggle('sel', s.has(it));
+    refreshCounts();
+    updateOverlay();
+  }
+
+  // ------------------------------------------------------------------
+  // 큰 사진
+  // ------------------------------------------------------------------
+  const decoded = new Map();   // item -> { url, img, ready }
+  let viewToken = 0;
+  let fullTimer = null;
+
+  function fullEntry(it) {
+    let e = decoded.get(it);
+    if (e) {                    // 최근 사용으로 갱신
+      decoded.delete(it);
+      decoded.set(it, e);
+      return e;
+    }
+    e = { url: null, img: null, ready: null };
+    e.ready = (async () => {
+      const f = await getFile(it);
+      e.url = URL.createObjectURL(f);
+      const img = new Image();
+      img.alt = '';
+      img.draggable = false;
+      img.src = e.url;
+      await img.decode();
+      e.img = img;
+      return img;
+    })();
+    e.ready.catch(() => {});
+    decoded.set(it, e);
+    const keep = curItem();
+    for (const [k, v] of decoded) {
+      if (decoded.size <= FULL_CACHE) break;
+      if (k === keep || k === it) continue;
+      decoded.delete(k);
+      if (v.url) URL.revokeObjectURL(v.url);
+    }
+    return e;
+  }
+
+  function renderViewer() {
+    const it = curItem();
+    const token = ++viewToken;
+    clearTimeout(fullTimer);
+    updateOverlay();
+    $('viewerMsg').textContent = '';
+    const e = decoded.get(it);
+    if (e && e.img) {
+      decoded.delete(it); decoded.set(it, e);
+      putFull(e.img, it);
+      preloadNeighbors();
+      return;
+    }
+    showPlaceholder(it);
+    // 화살표를 빠르게 누르는 동안에는 큰 사진을 읽지 않고 썸네일만 보여줌
+    fullTimer = setTimeout(() => {
+      if (token !== viewToken) return;
+      fullEntry(it).ready.then((img) => {
+        if (token === viewToken) putFull(img, it);
+      }).catch(() => {
+        if (token !== viewToken) return;
+        frame.hidden = true;
+        $('viewerMsg').textContent = '이 사진을 열 수 없습니다';
+      });
+      preloadNeighbors();
+    }, e ? 0 : 70);
+  }
+
+  function preloadNeighbors() {
+    const i = curIndex(), list = files();
+    for (const d of [1, -1, 2]) {
+      const j = i + d;
+      if (j >= 0 && j < list.length) fullEntry(list[j]);
+    }
+  }
+
+  function showPlaceholder(it) {
+    fullEl.classList.add('gone');
+    if (it.thumb) {
+      ph.src = it.thumb;
+      ph.hidden = false;
+      frame.hidden = false;
+      fitFrame(it.aspect);
+    } else {
+      frame.hidden = true;
+      $('viewerMsg').textContent = '불러오는 중…';
+    }
+  }
+
+  function putFull(img, it) {
+    if (img.naturalWidth && img.naturalHeight) it.aspect = img.naturalWidth / img.naturalHeight;
+    if (fullEl !== img) {
+      frame.replaceChild(img, fullEl);
+      fullEl = img;
+    }
+    img.classList.remove('gone');
+    ph.hidden = true;
+    frame.hidden = false;
+    $('viewerMsg').textContent = '';
+    fitFrame(it.aspect);
+  }
+
+  function fitFrame(aspect) {
+    aspect = aspect || 1.5;
+    const vw = viewer.clientWidth - 56;
+    const vh = viewer.clientHeight - 68;
+    let w = vw, h = w / aspect;
+    if (h > vh) { h = vh; w = h * aspect; }
+    frame.style.width = Math.max(10, Math.floor(w)) + 'px';
+    frame.style.height = Math.max(10, Math.floor(h)) + 'px';
+  }
+  new ResizeObserver(() => { const it = curItem(); if (it) fitFrame(it.aspect); }).observe(viewer);
+
+  function updateOverlay() {
+    const it = curItem();
+    if (!it) return;
+    const sel = selSet().has(it);
+    $('info').textContent = `${curIndex() + 1} / ${files().length}     ${it.name}`;
+    $('badge').hidden = !sel;
+    frame.classList.toggle('selected', sel);
+  }
+
+  // ------------------------------------------------------------------
+  // 썸네일 (보이는 부분만 만들기)
+  // ------------------------------------------------------------------
+  let thumbTimer = null, thumbQueue = [], thumbActive = 0;
+
+  function scheduleThumbs() {
+    if (thumbTimer) return;
+    thumbTimer = setTimeout(() => { thumbTimer = null; refreshThumbs(); }, 40);
+  }
+
+  function refreshThumbs() {
+    const list = files();
+    if (!list) return;
+    const left = strip.scrollLeft, w = strip.clientWidth;
+    const i0 = Math.max(0, Math.floor(left / slotW) - 10);
+    const i1 = Math.min(list.length, Math.ceil((left + w) / slotW) + 10);
+    const mid = (i0 + i1) / 2;
+    const order = [];
+    for (let i = i0; i < i1; i++) order.push(i);
+    order.sort((a, b) => Math.abs(a - mid) - Math.abs(b - mid));
+    const c = curIndex();
+    const queue = [];
+    const seen = new Set();
+    for (const i of [c, c + 1, c - 1, ...order]) {
+      if (i < 0 || i >= list.length || seen.has(i)) continue;
+      seen.add(i);
+      const it = list[i];
+      if (!it.thumb && !it.failed && !it.loading) queue.push(it);
+    }
+    thumbQueue = queue;
+    pumpThumbs();
+  }
+
+  function pumpThumbs() {
+    while (thumbActive < THUMB_WORKERS && thumbQueue.length) {
+      const it = thumbQueue.shift();
+      if (it.thumb || it.failed || it.loading) continue;
+      thumbActive++;
+      it.loading = true;
+      makeThumb(it).finally(() => { it.loading = false; thumbActive--; pumpThumbs(); });
+    }
+  }
+
+  async function makeThumb(it) {
+    try {
+      const file = await getFile(it);
+      const bmp = await createImageBitmap(file, {
+        imageOrientation: 'from-image',
+        resizeHeight: Math.round(TH * DPR),
+        resizeQuality: 'medium',
+      });
+      if (!it.aspect) it.aspect = bmp.width / bmp.height;
+      const c = document.createElement('canvas');
+      c.width = bmp.width;
+      c.height = bmp.height;
+      c.getContext('2d').drawImage(bmp, 0, 0);
+      bmp.close();
+      const blob = await new Promise((res) => c.toBlob(res, 'image/jpeg', 0.85));
+      it.thumb = URL.createObjectURL(blob);
+      if (it.slotImg) it.slotImg.src = it.thumb;
+      // 큰 사진이 아직 '불러오는 중'이면 썸네일로 먼저 채움
+      if (it === curItem() && fullEl.classList.contains('gone')) showPlaceholder(it), $('viewerMsg').textContent = '';
+    } catch (e) {
+      it.failed = true;
+      if (it.slot) it.slot.classList.add('failed');
+    }
+  }
+
+  // ------------------------------------------------------------------
+  // 차수 이동
+  // ------------------------------------------------------------------
+  async function nextRound() {
+    if (S.round >= MAX_ROUND) return;
+    if (!selSet().size) {
+      await alertBox('셀렉된 사진이 없습니다',
+        `${S.round + 1}차 셀렉으로 넘어가려면 사진을 1장 이상 셀렉해주세요.`);
+      return;
+    }
+    const next = selectedInOrder();
+    const nextSet = new Set(next);
+    const r = S.round + 1;
+    // 이전에 이 차수에서 골라둔 것이 있으면, 아직 후보에 남아있는 것만 유지
+    S.sel[r] = new Set([...(S.sel[r] || [])].filter((it) => nextSet.has(it)));
+    if (!nextSet.has(S.cur[r])) S.cur[r] = next[0];
+    S.cand[r] = next;
+    S.round = r;
+    loadRound();
+  }
+
+  function prevRound() {
+    if (S.round <= 1) return;
+    S.round -= 1;
+    loadRound();
+  }
+
+  // ------------------------------------------------------------------
+  // 셀렉 완료 (복사)
+  // ------------------------------------------------------------------
+  async function complete() {
+    const items = selectedInOrder();
+    if (!items.length) {
+      await alertBox('셀렉된 사진이 없습니다', '사진을 1장 이상 셀렉해주세요.');
+      return;
+    }
+    const ok = await modal(
+      '셀렉을 완료하시겠습니까?\n현재 셀렉된 사진들을 한 곳에 모읍니다',
+      `${S.round}차 셀렉된 사진 ${items.length}장을 '${OUT_DIR}' 폴더에 복사합니다.\n(원본 사진은 그대로 남아 있습니다)`,
+      [['예', true, 'primary'], ['아니오', false, '']], false);
+    if (ok) await runCopy(items);
+  }
+
+  async function runCopy(items) {
+    // 폴더에 쓰기 권한 확인 (없으면 크롬이 다시 물어봄)
+    let perm = 'granted';
+    try {
+      perm = await S.dir.queryPermission({ mode: 'readwrite' });
+      if (perm !== 'granted') perm = await S.dir.requestPermission({ mode: 'readwrite' });
+    } catch (e) { /* 지원하지 않으면 그냥 진행 */ }
+    if (perm !== 'granted') {
+      await alertBox('폴더에 사진을 복사할 권한이 없습니다',
+        '[셀렉 완료]를 다시 누르고, 크롬이 권한을 물으면 [허용]을 눌러주세요.');
+      return;
+    }
+
+    const n = items.length;
+    showProgress(n);
+    let out;
+    try {
+      out = await S.dir.getDirectoryHandle(OUT_DIR, { create: true });
+    } catch (e) {
+      hideProgress();
+      await alertBox(`'${OUT_DIR}' 폴더를 만들 수 없습니다`, (e && e.message) || String(e));
+      return;
+    }
+    const errors = [];
+    for (let k = 0; k < n; k++) {
+      const it = items[k];
+      try {
+        const f = await it.handle.getFile();
+        const fh = await out.getFileHandle(it.name, { create: true });
+        const w = await fh.createWritable();
+        try {
+          await w.write(f);
+          await w.close();
+        } catch (e) {
+          try { await w.abort(); } catch (_) { /* 무시 */ }
+          throw e;
+        }
+      } catch (e) {
+        errors.push([it.name, (e && e.message) || String(e)]);
+      }
+      setProgress(k + 1, n);
+    }
+    hideProgress();
+
+    const okCount = n - errors.length;
+    if (okCount > 0) S.completed = true;
+    if (!errors.length) {
+      await alertBox(`셀렉이 완료되었습니다!\n사진 ${n}장을 '${OUT_DIR}' 폴더에 복사했습니다.`,
+        `위치: '${S.dir.name}' 폴더 안의 '${OUT_DIR}' 폴더`);
+    } else {
+      const lines = errors.slice(0, 5).map(([name, msg]) => `• ${name}: ${msg}`);
+      if (errors.length > 5) lines.push(`… 외 ${errors.length - 5}건`);
+      await alertBox(`${okCount}장 복사 완료, ${errors.length}장 실패`, lines.join('\n'));
+    }
+  }
+
+  // ------------------------------------------------------------------
+  // 확인 창
+  // ------------------------------------------------------------------
+  function modal(msg, sub, buttons, cancelValue) {
+    return new Promise((resolve) => {
+      modalOpen = true;
+      $('modalMsg').textContent = msg;
+      $('modalSub').textContent = sub || '';
+      $('modalSub').hidden = !sub;
+      $('modalProgress').hidden = true;
+      const box = $('modalBtns');
+      box.hidden = false;
+      box.replaceChildren();
+      const done = (v) => {
+        document.removeEventListener('keydown', onKey, true);
+        $('modal').hidden = true;
+        modalOpen = false;
+        resolve(v);
+      };
+      for (const [text, value, kind] of buttons) {
+        const b = document.createElement('button');
+        b.className = 'btn' + (kind === 'primary' ? ' primary' : '');
+        b.textContent = text;
+        b.addEventListener('click', () => done(value));
+        box.appendChild(b);
+      }
+      const onKey = (e) => {
+        if (e.key === 'Escape') {
+          e.preventDefault(); e.stopPropagation();
+          done(cancelValue !== undefined ? cancelValue : buttons[buttons.length - 1][1]);
+        } else if (e.key === 'Enter') {
+          e.preventDefault(); e.stopPropagation();
+          done(buttons[0][1]);
+        } else if (e.key === ' ' || e.key.startsWith('Arrow')) {
+          e.preventDefault(); e.stopPropagation();
+        }
+      };
+      document.addEventListener('keydown', onKey, true);
+      $('modal').hidden = false;
+    });
+  }
+  const alertBox = (msg, sub) => modal(msg, sub, [['확인', true, 'primary']]);
+
+  function showProgress(n) {
+    modalOpen = true;
+    $('modalMsg').textContent = `복사 중… 0 / ${n}`;
+    $('modalSub').hidden = true;
+    $('modalBtns').hidden = true;
+    $('modalProgress').hidden = false;
+    $('barFill').style.width = '0%';
+    $('modal').hidden = false;
+  }
+  function setProgress(k, n) {
+    $('modalMsg').textContent = `복사 중… ${k} / ${n}`;
+    $('barFill').style.width = `${(k / n) * 100}%`;
+  }
+  function hideProgress() {
+    $('modal').hidden = true;
+    $('modalProgress').hidden = true;
+    modalOpen = false;
+  }
+
+  // ------------------------------------------------------------------
+  // 버튼 / 키보드 / 마우스
+  // ------------------------------------------------------------------
+  $('prevBtn').addEventListener('click', prevRound);
+  $('nextBtn').addEventListener('click', nextRound);
+  $('doneBtn').addEventListener('click', complete);
+
+  // 버튼을 클릭해도 키보드 포커스가 버튼으로 가지 않게 (스페이스바가 버튼을 누르지 않도록)
+  document.addEventListener('mousedown', (e) => {
+    if (e.target.closest('button')) e.preventDefault();
+  });
+
+  strip.addEventListener('click', (e) => {
+    const slot = e.target.closest('.slot');
+    if (slot) show(Number(slot.dataset.i));
+  });
+  strip.addEventListener('scroll', scheduleThumbs, { passive: true });
+  window.addEventListener('resize', scheduleThumbs);
+
+  $('selList').addEventListener('click', (e) => {
+    const li = e.target.closest('li');
+    if (!li) return;
+    const it = listItems[Number(li.dataset.k)];
+    if (it && S.index.has(it)) show(S.index.get(it));
+  });
+
+  document.addEventListener('keydown', (e) => {
+    if ($('selectScreen').hidden) return;
+    const isSpace = e.key === ' ' || e.code === 'Space';
+    if (!(isSpace || e.key === 'ArrowLeft' || e.key === 'ArrowRight')) return;
+    e.preventDefault();
+    if (modalOpen) return;
+    if (e.key === 'ArrowLeft') show(curIndex() - 1);
+    else if (e.key === 'ArrowRight') show(curIndex() + 1);
+    else if (!e.repeat) toggle();       // 스페이스바를 누르고 있어도 한 번만
+  });
+
+  // 썸네일 줄: 마우스 휠을 가로 스크롤로
+  strip.addEventListener('wheel', (e) => {
+    if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+      e.preventDefault();
+      const unit = e.deltaMode === 1 ? 40 : e.deltaMode === 2 ? strip.clientWidth : 1;
+      strip.scrollLeft += e.deltaY * unit * 1.5;
+    }
+  }, { passive: false });
+
+  // 큰 사진: 휠/트랙패드 한 번 = 사진 1장
+  let lastWheel = 0;
+  viewer.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    if (modalOpen) return;
+    const d = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY;
+    if (!d) return;
+    const now = performance.now();
+    const fresh = now - lastWheel > 180;
+    lastWheel = now;
+    if (fresh) show(curIndex() + (d > 0 ? 1 : -1));
+  }, { passive: false });
+
+  // 셀렉 완료 전에 창을 닫거나 새로고침하면 확인
+  window.addEventListener('beforeunload', (e) => {
+    if (S.dir && !S.completed && anySelection()) {
+      e.preventDefault();
+      e.returnValue = '';
+    }
+  });
+
+  // 테스트용 (화면 동작에는 영향 없음)
+  window.__photoSelect = { S, startSession };
+})();
+</script>
+</body>
+</html>
